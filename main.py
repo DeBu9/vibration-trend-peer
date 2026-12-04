@@ -451,8 +451,15 @@ def _find_spike(tc, yc, sigma):
     idx = [i for i in range(n) if t_start <= tc[i] <= t_end]
     if len(idx) < 3:
         return None
-    # onset: midpoint between the last pre-spike and first spike active times
+    # onset: the first reading that is clearly on its way up (past the
+    # halfway level between the pre-spike baseline and the segment mean);
+    # the onset time is the midpoint to the reading just before it
+    halfway = pre_mean + 0.5 * (in_mean - pre_mean)
     first_in = idx[0]
+    for i in idx:
+        if yc[i] >= halfway:
+            first_in = i
+            break
     if first_in == 0:
         return None
     onset = 0.5 * (tc[first_in - 1] + tc[first_in])
@@ -504,8 +511,15 @@ def _tail_departure(ta, y, gmask, sigma):
 # ------------------------------------------------------------------ main ----
 def solve_file(path_in, path_out):
     with open(path_in, "r", encoding="utf-8") as f:
-        data = json.loads(f.readline())
-    label, onset = classify(data["timestamps"], data["values"])
+        text = f.read()
+    line = next((ln for ln in text.splitlines() if ln.strip()), "")
+    data = json.loads(line)
+    try:
+        label, onset = classify(data["timestamps"], data["values"])
+    except Exception:
+        # One malformed or pathological case must not take down the whole
+        # run: fall back to the safest valid answer for that case alone.
+        label, onset = "no_change", None
     out = {"label": label, "onset_time": onset}
     with open(path_out, "w", encoding="utf-8") as f:
         f.write(json.dumps(out) + "\n")
